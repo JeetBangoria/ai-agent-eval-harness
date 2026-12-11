@@ -112,6 +112,22 @@ def test_duplicate_metadata_keys_rejected(tmp_path):
         load_task(_write_task(tmp_path, meta=meta))
 
 
+def test_merge_keys_in_metadata_load(tmp_path):
+    meta = (
+        "id: toy\ntitle: Toy\n"
+        "defaults: &d\n  basic: 0.5\n"
+        "tier_weights:\n  <<: *d\n  edge: 0.3\n"
+    )
+    task = load_task(_write_task(tmp_path, meta=meta))
+    assert task.tier_weights == {Tier.BASIC: 0.5, Tier.EDGE: 0.3}
+
+
+def test_mistagged_metadata_rejected(tmp_path):
+    meta = "id: toy\ntitle: Toy\ntier_weights: !!map [basic, 0.5]\n"
+    with pytest.raises(TaskValidationError, match="not valid YAML"):
+        load_task(_write_task(tmp_path, meta=meta))
+
+
 def test_utf8_metadata_loads(tmp_path):
     task = load_task(_write_task(tmp_path, meta="id: toy\ntitle: Łódź\n"))
     assert task.title == "Łódź"
