@@ -106,6 +106,12 @@ def test_non_finite_tier_weight_rejected(tmp_path, value):
         load_task(_write_task(tmp_path, meta=meta))
 
 
+def test_duplicate_metadata_keys_rejected(tmp_path):
+    meta = "id: toy\ntitle: Toy\ntier_weights:\n  basic: 0.5\n  basic: 0.9\n"
+    with pytest.raises(TaskValidationError, match="duplicate key"):
+        load_task(_write_task(tmp_path, meta=meta))
+
+
 def test_empty_tasks_dir_rejected(tmp_path):
     with pytest.raises(TaskValidationError, match="no tasks found"):
         load_tasks(tmp_path)

@@ -34,6 +34,31 @@ class TaskValidationError(ValueError):
     """A task directory is malformed or internally inconsistent."""
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that rejects duplicate mapping keys.
+
+    Plain safe_load silently keeps the last value of a repeated key, which
+    would hide a misconfigured tier weight.
+    """
+
+    def construct_mapping(self, node, deep=False):
+        seen: set = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=True)
+            try:
+                if key in seen:
+                    raise yaml.constructor.ConstructorError(
+                        "while constructing a mapping",
+                        node.start_mark,
+                        f"found duplicate key {key!r}",
+                        key_node.start_mark,
+                    )
+                seen.add(key)
+            except TypeError:  # unhashable key: the base constructor reports it
+                pass
+        return super().construct_mapping(node, deep=deep)
+
+
 def _fail(task_dir: Path, reason: str) -> TaskValidationError:
     return TaskValidationError(f"{task_dir.name}: {reason}")
 
@@ -45,7 +70,7 @@ def load_task(task_dir: Path) -> Task:
         raise _fail(task_dir, f"missing {TASK_METADATA}")
 
     try:
-        meta = yaml.safe_load(meta_path.read_text())
+        meta = yaml.load(meta_path.read_text(), Loader=_UniqueKeyLoader)
     except yaml.YAMLError as exc:
         raise _fail(task_dir, f"{TASK_METADATA} is not valid YAML: {exc}") from exc
     except ValueError as exc:
