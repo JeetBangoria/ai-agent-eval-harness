@@ -70,7 +70,7 @@ class TestOutcome:
 
     node_id: str  # e.g. hidden_tests.py::test_edge_window_boundary
     tier: Tier
-    outcome: str  # "passed" | "failed" | "error"
+    outcome: str  # "passed" | "failed" | "error" | "skipped"
     duration: float  # seconds, as reported by pytest
     message: str = ""  # failure text (traceback), empty on success
     failure_mode: FailureMode | None = None
