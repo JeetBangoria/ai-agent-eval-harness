@@ -1,0 +1,9 @@
+id: log_aggregator
+title: Endpoint statistics from access logs
+summary: Aggregate per-endpoint stats from log lines, skipping malformed input; exact p95 semantics.
+timeout_seconds: 20
+required_symbols: [summarize]
+tier_weights:
+  basic: 0.5
+  edge: 0.35
+  stress: 0.15
