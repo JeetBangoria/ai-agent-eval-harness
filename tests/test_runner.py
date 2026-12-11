@@ -141,6 +141,23 @@ def test_param_id_with_other_tier_prefix_not_double_counted(tmp_path):
     assert all(r.outcome == "passed" for r in result.results)
 
 
+def test_param_id_containing_colons_keeps_tier(tmp_path):
+    # "scale::factor" contains "::"; naive component splitting reads the id's
+    # suffix as the test name and the test loses its tier
+    task = make_custom_task(
+        tmp_path,
+        "import pytest\nimport solution\n\n"
+        '@pytest.mark.parametrize("factor", [2], ids=["scale::factor"])\n'
+        "def test_basic_scales(factor):\n"
+        "    assert solution.scale([1], factor) == [2]\n",
+    )
+    result = run_task(task, PERFECT, "perfect")
+    assert result.setup_error is None
+    assert len(result.results) == 1
+    assert result.results[0].tier is Tier.BASIC
+    assert result.results[0].outcome == "passed"
+
+
 def test_skipped_tests_earn_no_credit(tmp_path):
     task = make_custom_task(
         tmp_path,
