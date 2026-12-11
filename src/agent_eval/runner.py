@@ -169,7 +169,14 @@ def run_task(
             if isinstance(proc, subprocess.TimeoutExpired):
                 timed_out = True
                 continue  # partial junit output is not written; tier scored below
-            for result in _parse_junit(xml_path):
+            try:
+                tier_results = _parse_junit(xml_path)
+            except (OSError, ET.ParseError):
+                # pytest died before or while writing the report (e.g. the
+                # submission called os._exit); the tier's tests reconcile as
+                # crashes below instead of aborting the whole evaluation
+                tier_results = []
+            for result in tier_results:
                 results.append(result)
                 seen.add(result.node_id)
 
