@@ -1,0 +1,9 @@
+id: merge_intervals
+title: Merge overlapping intervals
+summary: Merge overlapping and touching closed intervals; exact boundary semantics matter.
+timeout_seconds: 20
+required_symbols: [merge_intervals]
+tier_weights:
+  basic: 0.5
+  edge: 0.35
+  stress: 0.15

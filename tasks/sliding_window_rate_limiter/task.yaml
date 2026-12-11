@@ -1,0 +1,9 @@
+id: sliding_window_rate_limiter
+title: Sliding-window rate limiter
+summary: Implement a per-user sliding-window rate limiter with exact boundary semantics.
+timeout_seconds: 20
+required_symbols: [RateLimiter]
+tier_weights:
+  basic: 0.5
+  edge: 0.35
+  stress: 0.15
