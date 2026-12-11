@@ -17,7 +17,9 @@ import re
 from .models import FailureMode
 
 _E_LINE = re.compile(r"^E\s+(.+?)\s*$", re.MULTILINE)
-_EXCEPTION = re.compile(r"^([A-Z][\w.]*?)(?::|\s|$)")
+# Exception type at line start, optionally qualified by a (lowercase) module
+# path — pytest renders custom exceptions as e.g. `solution.InvalidInputError`.
+_EXCEPTION = re.compile(r"^((?:[a-z_]\w*\.)*[A-Z]\w*)(?::|\s|$)")
 _MISSING_MODULE_ATTR = re.compile(r"module 'solution' has no attribute")
 _IMPORT_NAME = re.compile(r"(ImportError: cannot import name|cannot import name .* from 'solution')")
 
