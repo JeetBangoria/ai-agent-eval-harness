@@ -43,6 +43,11 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         if failed:
             print(f"FAIL {task.id}: reference scores {score.score:.1f}, failing: {failed}")
             failures += 1
+        elif score.score != 100.0:
+            # every test passed yet the score is not perfect: the tested
+            # tiers carry no rubric weight, so the rubric scores it zero
+            print(f"FAIL {task.id}: tests pass but score is {score.score:.1f} — tested tiers carry no rubric weight")
+            failures += 1
         elif run.timed_out:
             print(f"FAIL {task.id}: reference timed out — budget too tight or tests too heavy")
             failures += 1
