@@ -32,6 +32,13 @@ def test_validate_fails_when_reference_is_wrong(workspace):
     assert main(["validate", "--tasks-dir", str(workspace / "tasks")]) == 1
 
 
+def test_validate_reports_untiered_tests(workspace, capsys):
+    tests = workspace / "tasks" / "toy_scale" / "hidden_tests.py"
+    tests.write_text(tests.read_text() + "\n\ndef test_helper_untiered():\n    assert True\n")
+    assert main(["validate", "--tasks-dir", str(workspace / "tasks")]) == 1
+    assert "tier naming convention" in capsys.readouterr().out
+
+
 def test_run_writes_report(workspace, capsys):
     out = workspace / "results"
     code = main(

@@ -34,13 +34,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         run = run_task(task, task.reference_path, candidate="reference")
         score = score_task(run)
         if run.setup_error is not None:
-            print(f"FAIL {task.id}: hidden tests do not collect: {run.setup_error.splitlines()[0]}")
+            print(f"FAIL {task.id}: {run.setup_error.splitlines()[0]}")
             failures += 1
             continue
-        untiered = [r.node_id for r in run.results if r.tier is None]
-        if untiered:
-            print(f"FAIL {task.id}: tests outside the tier naming convention: {untiered}")
-            failures += 1
         if score.score != 100.0:
             failed = [r.node_id for r in run.results if r.outcome != "passed"]
             print(f"FAIL {task.id}: reference scores {score.score:.1f}, failing: {failed}")
