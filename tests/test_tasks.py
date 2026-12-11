@@ -112,6 +112,11 @@ def test_duplicate_metadata_keys_rejected(tmp_path):
         load_task(_write_task(tmp_path, meta=meta))
 
 
+def test_utf8_metadata_loads(tmp_path):
+    task = load_task(_write_task(tmp_path, meta="id: toy\ntitle: Łódź\n"))
+    assert task.title == "Łódź"
+
+
 def test_empty_tasks_dir_rejected(tmp_path):
     with pytest.raises(TaskValidationError, match="no tasks found"):
         load_tasks(tmp_path)

@@ -70,7 +70,7 @@ def load_task(task_dir: Path) -> Task:
         raise _fail(task_dir, f"missing {TASK_METADATA}")
 
     try:
-        meta = yaml.load(meta_path.read_text(), Loader=_UniqueKeyLoader)
+        meta = yaml.load(meta_path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
     except yaml.YAMLError as exc:
         raise _fail(task_dir, f"{TASK_METADATA} is not valid YAML: {exc}") from exc
     except ValueError as exc:
