@@ -32,6 +32,24 @@ def test_validate_fails_when_reference_is_wrong(workspace):
     assert main(["validate", "--tasks-dir", str(workspace / "tasks")]) == 1
 
 
+def test_validate_catches_failure_masked_by_score_rounding(workspace, monkeypatch):
+    # a failure costing less than 0.05 points rounds to a perfect 100.0;
+    # validate must judge the outcomes, not the rounded score
+    reference = workspace / "tasks" / "toy_scale" / "reference.py"
+    reference.write_text("def scale(values, factor):\n    return [v * factor + 1 for v in values]\n")
+    import dataclasses
+
+    import agent_eval.cli as cli
+
+    real_score_task = cli.score_task
+
+    def inflated_score(run):
+        return dataclasses.replace(real_score_task(run), score=100.0)
+
+    monkeypatch.setattr(cli, "score_task", inflated_score)
+    assert main(["validate", "--tasks-dir", str(workspace / "tasks")]) == 1
+
+
 def test_validate_reports_untiered_tests(workspace, capsys):
     tests = workspace / "tasks" / "toy_scale" / "hidden_tests.py"
     tests.write_text(tests.read_text() + "\n\ndef test_helper_untiered():\n    assert True\n")
