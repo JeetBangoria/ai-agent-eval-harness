@@ -47,17 +47,34 @@ def _run_pytest(cmd: list[str], cwd: Path, budget: float) -> subprocess.Complete
     # The harness controls pytest's output format; user-level PYTEST_ADDOPTS
     # (e.g. an extra -q) would change it and silently break result parsing.
     env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+        start_new_session=True,  # own process group so workers can be killed too
+    )
     try:
-        return subprocess.run(
-            cmd,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=budget,
-            env=env,
-        )
+        stdout, stderr = proc.communicate(timeout=budget)
     except subprocess.TimeoutExpired as exc:
+        _kill_process_group(proc)
+        proc.communicate()
         return exc  # type: ignore[return-value]
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+
+def _kill_process_group(proc: subprocess.Popen) -> None:
+    """Kill pytest and any worker processes the submission spawned."""
+    if hasattr(os, "killpg"):
+        import signal
+
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    proc.kill()  # no-op if already dead; the portable path on Windows
 
 
 def _parse_junit(xml_path: Path) -> list[TestOutcome]:
