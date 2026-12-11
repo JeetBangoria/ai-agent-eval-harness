@@ -45,6 +45,13 @@ solution.py:7: in allow
 E   TypeError: unsupported format string passed to list.__format__
 """
 
+MULTILINE_MESSAGE_TRACE = """
+solution.py:9: in scale
+    raise ValueError("factor out of range:\\nexpected 0 < f <= 100")
+E   ValueError: factor out of range:
+E   expected 0 < f <= 100
+"""
+
 
 @pytest.mark.parametrize(
     "text, mode, exc",
@@ -56,6 +63,7 @@ E   TypeError: unsupported format string passed to list.__format__
         (IMPORT_ERROR_TRACE, FailureMode.MISSING_IMPLEMENTATION, "ImportError"),
         (DEEP_ATTRIBUTE_ERROR, FailureMode.CRASH, "AttributeError"),
         (TYPE_ERROR_TRACE, FailureMode.CRASH, "TypeError"),
+        (MULTILINE_MESSAGE_TRACE, FailureMode.CRASH, "ValueError"),
         ("", FailureMode.WRONG_OUTPUT, None),
         ("assert 1 == 2", FailureMode.WRONG_OUTPUT, None),
     ],
