@@ -44,12 +44,15 @@ def classify_failure(message: str) -> tuple[FailureMode, str | None]:
             return _classify_exception(match.group(1), first)
         return FailureMode.WRONG_OUTPUT, None
 
-    last = e_lines[-1]
-    if last.startswith("assert") or last.startswith("AssertionError"):
-        return FailureMode.WRONG_OUTPUT, None
-    match = _EXCEPTION.match(last)
-    if match:
-        return _classify_exception(match.group(1), last)
+    # A multiline exception message pads the traceback with continuation
+    # lines after the header, so scan backwards for the first classifiable
+    # line rather than trusting the last one.
+    for line in reversed(e_lines):
+        if line.startswith("assert") or line.startswith("AssertionError"):
+            return FailureMode.WRONG_OUTPUT, None
+        match = _EXCEPTION.match(line)
+        if match:
+            return _classify_exception(match.group(1), line)
     return FailureMode.WRONG_OUTPUT, None
 
 
