@@ -1,0 +1,9 @@
+id: toy_scale
+title: Scale a list of numbers
+summary: Toy task used by the harness's own test suite.
+timeout_seconds: 30
+required_symbols: [scale]
+tier_weights:
+  basic: 0.5
+  edge: 0.3
+  stress: 0.2
