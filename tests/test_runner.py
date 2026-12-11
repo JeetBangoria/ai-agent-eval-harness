@@ -156,6 +156,22 @@ def test_skipped_tests_earn_no_credit(tmp_path):
     assert outcomes == {"test_basic_scales": "passed", "test_edge_placeholder": "skipped"}
 
 
+def test_pytest_dying_mid_tier_yields_crashes_not_abort(tmp_path):
+    # os._exit kills the pytest subprocess before junit XML is written
+    task = make_custom_task(
+        tmp_path,
+        "import os\nimport solution\n\n"
+        "def test_basic_a():\n"
+        "    assert solution.scale([1], 2) == [2]\n\n"
+        "def test_basic_b_suicide():\n"
+        "    os._exit(1)\n",
+    )
+    result = run_task(task, PERFECT, "perfect")
+    assert result.setup_error is None
+    assert len(result.results) == 2
+    assert all(r.failure_mode is FailureMode.CRASH for r in result.results)
+
+
 def test_missing_submission_run():
     result = missing_submission_run(TASK, "ghost")
     assert result.setup_error is not None
