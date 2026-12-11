@@ -86,10 +86,10 @@ def _reap(proc: subprocess.Popen) -> None:
     try:
         proc.communicate(timeout=5)
     except subprocess.TimeoutExpired:
-        # a daemonized worker outside pytest's process group holds the pipe
-        for stream in (proc.stdout, proc.stderr):
-            if stream is not None:
-                stream.close()
+        # A daemonized worker outside pytest's process group is holding the
+        # output pipe. Closing the pipe can deadlock against the reader
+        # thread still blocked on it (Windows), and the bytes are useless
+        # either way — just reap pytest itself and leave the pipe alone.
         proc.wait()
 
 
