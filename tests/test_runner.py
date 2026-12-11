@@ -1,5 +1,6 @@
 """End-to-end runner tests using the toy fixture task."""
 
+import os
 import time
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def run(candidate: str, timeout_scale: float = 1.0):
     return run_task(TASK, CANDIDATES / candidate / "toy_scale.py", candidate, timeout_scale)
 
 
-def make_custom_task(tmp_path: Path, tests_src: str) -> Task:
+def make_custom_task(tmp_path: Path, tests_src: str, timeout_seconds: float = 30.0) -> Task:
     """A minimal well-formed task whose hidden tests are the given source."""
     (tmp_path / "hidden_tests.py").write_text(tests_src)
     reference = tmp_path / "reference.py"
@@ -31,7 +32,7 @@ def make_custom_task(tmp_path: Path, tests_src: str) -> Task:
         prompt_path=tmp_path / "prompt.md",
         reference_path=reference,
         tests_path=tmp_path / "hidden_tests.py",
-        timeout_seconds=30.0,
+        timeout_seconds=timeout_seconds,
         tier_weights={Tier.BASIC: 0.5, Tier.EDGE: 0.35, Tier.STRESS: 0.15},
         required_symbols=("scale",),
     )
@@ -216,6 +217,35 @@ def test_pytest_addopts_environment_does_not_break_collection(tmp_path, monkeypa
     assert result.setup_error is None
     assert len(result.results) == 1
     assert result.results[0].outcome == "passed"
+
+
+def test_timed_out_submission_workers_are_killed(tmp_path):
+    if not hasattr(os, "killpg"):
+        pytest.skip("process groups are POSIX-only")
+    pid_file = tmp_path / "worker.pid"
+    task = make_custom_task(
+        tmp_path,
+        "import subprocess, sys, time\n"
+        f"worker = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'])\n"
+        f"open({str(pid_file)!r}, 'w').write(str(worker.pid))\n"
+        "\n"
+        "def test_basic_hangs():\n"
+        "    time.sleep(600)\n",
+        timeout_seconds=3.0,
+    )
+    started = time.monotonic()
+    result = run_task(task, PERFECT, "perfect")
+    assert result.timed_out
+    assert time.monotonic() - started < 30.0
+    worker_pid = int(pid_file.read_text())
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            os.kill(worker_pid, 0)
+        except ProcessLookupError:
+            break  # worker was killed along with the pytest process
+        assert time.monotonic() < deadline, "submission worker survived the tier timeout"
+        time.sleep(0.05)
 
 
 def test_missing_submission_run():
