@@ -141,6 +141,21 @@ def test_param_id_with_other_tier_prefix_not_double_counted(tmp_path):
     assert all(r.outcome == "passed" for r in result.results)
 
 
+def test_skipped_tests_earn_no_credit(tmp_path):
+    task = make_custom_task(
+        tmp_path,
+        "import pytest\nimport solution\n\n"
+        "def test_basic_scales():\n"
+        "    assert solution.scale([1], 2) == [2]\n\n"
+        '@pytest.mark.skip(reason="not ready")\n'
+        "def test_edge_placeholder():\n"
+        "    assert False\n",
+    )
+    result = run_task(task, PERFECT, "perfect")
+    outcomes = {r.node_id.split("::")[-1]: r.outcome for r in result.results}
+    assert outcomes == {"test_basic_scales": "passed", "test_edge_placeholder": "skipped"}
+
+
 def test_missing_submission_run():
     result = missing_submission_run(TASK, "ghost")
     assert result.setup_error is not None

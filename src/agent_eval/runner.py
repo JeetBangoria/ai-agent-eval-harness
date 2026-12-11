@@ -70,9 +70,14 @@ def _parse_junit(xml_path: Path) -> list[TestOutcome]:
                 f"test {name!r} does not follow the tier naming convention "
                 "(test_basic_* / test_edge_* / test_stress_*)"
             )
+        skipped = case.find("skipped")
         failure = case.find("failure")
         error = case.find("error")
-        if failure is None and error is None:
+        if skipped is not None:
+            outcome = "skipped"
+            message = skipped.get("message") or ""
+            mode, exc_type = None, None
+        elif failure is None and error is None:
             outcome = "passed"
             message = ""
             mode, exc_type = None, None
