@@ -119,6 +119,28 @@ def test_class_based_tests_run(tmp_path):
     assert {r.tier for r in result.results} == {Tier.BASIC, Tier.EDGE}
 
 
+def test_param_id_with_other_tier_prefix_not_double_counted(tmp_path):
+    # the parameter id contains "test_edge_"; a substring -k filter would run
+    # this basic-tier test in the edge-tier run too and count it twice
+    task = make_custom_task(
+        tmp_path,
+        "import pytest\nimport solution\n\n"
+        '@pytest.mark.parametrize("factor", [2], ids=["test_edge_looking_param"])\n'
+        "def test_basic_scales(factor):\n"
+        "    assert solution.scale([1], factor) == [2]\n\n"
+        "def test_edge_zero():\n"
+        "    assert solution.scale([1], 0) == [0]\n",
+    )
+    result = run_task(task, PERFECT, "perfect")
+    assert result.setup_error is None
+    node_ids = sorted(r.node_id for r in result.results)
+    assert node_ids == [
+        "hidden_tests.py::test_basic_scales[test_edge_looking_param]",
+        "hidden_tests.py::test_edge_zero",
+    ]
+    assert all(r.outcome == "passed" for r in result.results)
+
+
 def test_missing_submission_run():
     result = missing_submission_run(TASK, "ghost")
     assert result.setup_error is not None
