@@ -37,8 +37,10 @@ def _cmd_validate(args: argparse.Namespace) -> int:
             print(f"FAIL {task.id}: {run.setup_error.splitlines()[0]}")
             failures += 1
             continue
-        if score.score != 100.0:
-            failed = [r.node_id for r in run.results if r.outcome != "passed"]
+        # Judge the outcomes, not the rounded score: when one failed test
+        # costs less than 0.05 points the rounded score still shows 100.0.
+        failed = [r.node_id for r in run.results if r.outcome != "passed"]
+        if failed:
             print(f"FAIL {task.id}: reference scores {score.score:.1f}, failing: {failed}")
             failures += 1
         elif run.timed_out:
