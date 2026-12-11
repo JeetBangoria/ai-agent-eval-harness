@@ -33,6 +33,11 @@ class RunnerError(RuntimeError):
     """The harness itself failed to execute pytest (not the candidate's fault)."""
 
 
+def _test_name(node_id: str) -> str:
+    """Bare test name without file, class or parametrization."""
+    return node_id.split("::")[-1].split("[")[0]
+
+
 def _pytest_cmd(tests_copy: Path, extra: list[str]) -> list[str]:
     return [sys.executable, "-m", "pytest", str(tests_copy), *extra]
 
@@ -56,10 +61,10 @@ def _parse_junit(xml_path: Path) -> list[TestOutcome]:
     for case in tree.getroot().iter("testcase"):
         name = case.get("name", "")
         classname = case.get("classname", "")
-        module = classname.split(".")[0] if classname else "hidden_tests"
-        node_id = f"{module}.py::{name}"
+        parts = classname.split(".") if classname else ["hidden_tests"]
+        node_id = "::".join([f"{parts[0]}.py", *parts[1:], name])
         duration = float(case.get("time", 0.0))
-        tier = Tier.from_test_name(name.split("[")[0])
+        tier = Tier.from_test_name(_test_name(node_id))
         if tier is None:
             raise RunnerError(
                 f"test {name!r} does not follow the tier naming convention "
@@ -134,10 +139,7 @@ def run_task(
                 wall_time=time.monotonic() - started,
                 setup_error=str(exc),
             )
-        tier_of = {
-            node: Tier.from_test_name(node.split("::")[1].split("[")[0])
-            for node in node_ids
-        }
+        tier_of = {node: Tier.from_test_name(_test_name(node)) for node in node_ids}
 
         results: list[TestOutcome] = []
         timed_out = False

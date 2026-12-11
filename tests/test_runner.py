@@ -5,17 +5,36 @@ from pathlib import Path
 
 import pytest
 
-from agent_eval.models import FailureMode, Tier
+from agent_eval.models import FailureMode, Task, Tier
 from agent_eval.runner import missing_submission_run, run_task
 from agent_eval.tasks import load_task
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TASK = load_task(FIXTURES / "tasks" / "toy_scale")
 CANDIDATES = FIXTURES / "candidates"
+PERFECT = CANDIDATES / "perfect" / "toy_scale.py"
 
 
 def run(candidate: str, timeout_scale: float = 1.0):
     return run_task(TASK, CANDIDATES / candidate / "toy_scale.py", candidate, timeout_scale)
+
+
+def make_custom_task(tmp_path: Path, tests_src: str) -> Task:
+    """A minimal well-formed task whose hidden tests are the given source."""
+    (tmp_path / "hidden_tests.py").write_text(tests_src)
+    reference = tmp_path / "reference.py"
+    reference.write_text(PERFECT.read_text())
+    return Task(
+        id="custom",
+        title="Custom",
+        path=tmp_path,
+        prompt_path=tmp_path / "prompt.md",
+        reference_path=reference,
+        tests_path=tmp_path / "hidden_tests.py",
+        timeout_seconds=30.0,
+        tier_weights={Tier.BASIC: 0.5, Tier.EDGE: 0.35, Tier.STRESS: 0.15},
+        required_symbols=("scale",),
+    )
 
 
 def test_perfect_submission_passes_everything():
@@ -77,6 +96,27 @@ def test_results_carry_durations():
     result = run("perfect")
     assert all(r.duration >= 0 for r in result.results)
     assert sum(r.duration for r in result.results) > 0
+
+
+def test_class_based_tests_run(tmp_path):
+    task = make_custom_task(
+        tmp_path,
+        "import solution\n\n"
+        "class TestBasic:\n"
+        "    def test_basic_scales(self):\n"
+        "        assert solution.scale([1, 2], 2) == [2, 4]\n\n"
+        "class TestEdge:\n"
+        "    def test_edge_zero_factor(self):\n"
+        "        assert solution.scale([3], 0) == [0]\n",
+    )
+    result = run_task(task, PERFECT, "perfect")
+    assert result.setup_error is None
+    assert {r.node_id for r in result.results} == {
+        "hidden_tests.py::TestBasic::test_basic_scales",
+        "hidden_tests.py::TestEdge::test_edge_zero_factor",
+    }
+    assert all(r.outcome == "passed" for r in result.results)
+    assert {r.tier for r in result.results} == {Tier.BASIC, Tier.EDGE}
 
 
 def test_missing_submission_run():
