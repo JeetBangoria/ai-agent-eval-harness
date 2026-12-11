@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-eval-harness"
+version = "0.1.0"
+description = "Small harness for evaluating AI coding agents: coding tasks with hidden tiered tests, a weighted scoring rubric, and failure-mode reports"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Jeet Bangoria" }]
+dependencies = [
+    "pyyaml>=6.0",
+    "pytest>=8.0",
+]
+
+[project.scripts]
+agent-eval = "agent_eval.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_eval"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
