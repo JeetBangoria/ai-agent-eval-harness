@@ -14,6 +14,7 @@ copies the candidate file into the sandbox under that name.
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import yaml
@@ -67,8 +68,13 @@ def load_task(task_dir: Path) -> Task:
         raise _fail(task_dir, "title must be a non-empty string")
 
     timeout = meta.get("timeout_seconds", DEFAULT_TIMEOUT_SECONDS)
-    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
-        raise _fail(task_dir, "timeout_seconds must be a positive number")
+    if (
+        not isinstance(timeout, (int, float))
+        or isinstance(timeout, bool)
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise _fail(task_dir, "timeout_seconds must be a positive finite number")
 
     raw_weights = meta.get("tier_weights")
     tier_weights = dict(DEFAULT_TIER_WEIGHTS)
@@ -82,8 +88,13 @@ def load_task(task_dir: Path) -> Task:
             except ValueError:
                 valid = ", ".join(t.value for t in Tier)
                 raise _fail(task_dir, f"unknown tier {key!r} in tier_weights (valid: {valid})") from None
-            if not isinstance(weight, (int, float)) or isinstance(weight, bool) or weight <= 0:
-                raise _fail(task_dir, f"tier weight for {key!r} must be a positive number")
+            if (
+                not isinstance(weight, (int, float))
+                or isinstance(weight, bool)
+                or not math.isfinite(weight)
+                or weight <= 0
+            ):
+                raise _fail(task_dir, f"tier weight for {key!r} must be a positive finite number")
             tier_weights[tier] = float(weight)
 
     symbols = meta.get("required_symbols", [])

@@ -65,10 +65,10 @@ def test_id_must_match_directory(tmp_path):
 @pytest.mark.parametrize(
     "meta, match",
     [
-        ("id: toy\ntitle: Toy\ntimeout_seconds: -5\n", "timeout_seconds must be a positive number"),
-        ("id: toy\ntitle: Toy\ntimeout_seconds: soon\n", "timeout_seconds must be a positive number"),
+        ("id: toy\ntitle: Toy\ntimeout_seconds: -5\n", "timeout_seconds must be a positive finite number"),
+        ("id: toy\ntitle: Toy\ntimeout_seconds: soon\n", "timeout_seconds must be a positive finite number"),
         ("id: toy\ntitle: Toy\ntier_weights: {basic: 0.5, slow: 0.5}\n", "unknown tier 'slow'"),
-        ("id: toy\ntitle: Toy\ntier_weights: {basic: -1}\n", "must be a positive number"),
+        ("id: toy\ntitle: Toy\ntier_weights: {basic: -1}\n", "must be a positive finite number"),
         ("id: toy\ntitle: Toy\ntier_weights: {}\n", "non-empty mapping"),
         ("id: toy\ntitle: Toy\nrequired_symbols: scale\n", "must be a list"),
         ("id: toy\n", "title must be a non-empty string"),
@@ -90,6 +90,20 @@ def test_undecodable_metadata_rejected(tmp_path):
     (task_dir / "task.yaml").write_bytes(b"id: toy\ntitle: \xff\xfe\n")
     with pytest.raises(TaskValidationError, match="could not parse task.yaml"):
         load_task(task_dir)
+
+
+@pytest.mark.parametrize("value", [".inf", "-.inf", ".nan"])
+def test_non_finite_timeout_rejected(tmp_path, value):
+    meta = f"id: toy\ntitle: Toy\ntimeout_seconds: {value}\n"
+    with pytest.raises(TaskValidationError, match="positive finite number"):
+        load_task(_write_task(tmp_path, meta=meta))
+
+
+@pytest.mark.parametrize("value", [".inf", ".nan"])
+def test_non_finite_tier_weight_rejected(tmp_path, value):
+    meta = f"id: toy\ntitle: Toy\ntier_weights: {{basic: {value}}}\n"
+    with pytest.raises(TaskValidationError, match="positive finite number"):
+        load_task(_write_task(tmp_path, meta=meta))
 
 
 def test_empty_tasks_dir_rejected(tmp_path):
