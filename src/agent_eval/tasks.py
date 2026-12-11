@@ -47,6 +47,8 @@ def load_task(task_dir: Path) -> Task:
         meta = yaml.safe_load(meta_path.read_text())
     except yaml.YAMLError as exc:
         raise _fail(task_dir, f"{TASK_METADATA} is not valid YAML: {exc}") from exc
+    except ValueError as exc:
+        raise _fail(task_dir, f"could not parse {TASK_METADATA}: {exc}") from exc
     if not isinstance(meta, dict):
         raise _fail(task_dir, f"{TASK_METADATA} must be a mapping")
 

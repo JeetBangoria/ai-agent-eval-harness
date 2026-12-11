@@ -79,6 +79,19 @@ def test_invalid_metadata_rejected(tmp_path, meta, match):
         load_task(_write_task(tmp_path, meta=meta))
 
 
+def test_invalid_date_metadata_rejected(tmp_path):
+    meta = "id: toy\ntitle: Toy\ncreated: 2024-13-45\n"
+    with pytest.raises(TaskValidationError, match="could not parse task.yaml"):
+        load_task(_write_task(tmp_path, meta=meta))
+
+
+def test_undecodable_metadata_rejected(tmp_path):
+    task_dir = _write_task(tmp_path)
+    (task_dir / "task.yaml").write_bytes(b"id: toy\ntitle: \xff\xfe\n")
+    with pytest.raises(TaskValidationError, match="could not parse task.yaml"):
+        load_task(task_dir)
+
+
 def test_empty_tasks_dir_rejected(tmp_path):
     with pytest.raises(TaskValidationError, match="no tasks found"):
         load_tasks(tmp_path)
