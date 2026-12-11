@@ -14,6 +14,7 @@ README's limitations section.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,9 @@ def _pytest_cmd(*args: object) -> list[str]:
 
 
 def _run_pytest(cmd: list[str], cwd: Path, budget: float) -> subprocess.CompletedProcess:
+    # The harness controls pytest's output format; user-level PYTEST_ADDOPTS
+    # (e.g. an extra -q) would change it and silently break result parsing.
+    env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
     try:
         return subprocess.run(
             cmd,
@@ -50,6 +54,7 @@ def _run_pytest(cmd: list[str], cwd: Path, budget: float) -> subprocess.Complete
             capture_output=True,
             text=True,
             timeout=budget,
+            env=env,
         )
     except subprocess.TimeoutExpired as exc:
         return exc  # type: ignore[return-value]
