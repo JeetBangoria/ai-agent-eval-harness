@@ -1,0 +1,9 @@
+id: lru_cache
+title: LRU cache
+summary: O(1) least-recently-used cache with exact eviction and recency semantics.
+timeout_seconds: 20
+required_symbols: [LRUCache]
+tier_weights:
+  basic: 0.5
+  edge: 0.35
+  stress: 0.15
