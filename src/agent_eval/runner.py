@@ -35,7 +35,7 @@ class RunnerError(RuntimeError):
 
 def _test_name(node_id: str) -> str:
     """Bare test name without file, class or parametrization."""
-    return node_id.split("::")[-1].split("[")[0]
+    return node_id.split("[", 1)[0].split("::")[-1]
 
 
 def _pytest_cmd(*args: object) -> list[str]:
