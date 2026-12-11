@@ -46,8 +46,11 @@ class _UniqueKeyLoader(yaml.SafeLoader):
             seen: set = set()
             for key_node, _ in node.value:
                 if key_node.tag == "tag:yaml.org,2002:merge":
-                    continue  # merge keys resolve in the base constructor
-                key = self.construct_object(key_node, deep=True)
+                    # merge resolution stays with the base constructor, but a
+                    # repeated << would silently shadow the earlier merge
+                    key = "tag:yaml.org,2002:merge"
+                else:
+                    key = self.construct_object(key_node, deep=True)
                 try:
                     if key in seen:
                         raise yaml.constructor.ConstructorError(
