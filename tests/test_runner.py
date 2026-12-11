@@ -248,6 +248,51 @@ def test_timed_out_submission_workers_are_killed(tmp_path):
         time.sleep(0.05)
 
 
+def test_daemonized_worker_cannot_stall_the_timeout_reap(tmp_path):
+    if not hasattr(os, "killpg"):
+        pytest.skip("process groups are POSIX-only")
+    pid_file = tmp_path / "daemon.pid"
+    task = make_custom_task(
+        tmp_path,
+        "import subprocess, sys, time\n"
+        # daemonized into its own session: escapes the tier's process group
+        # but keeps holding pytest's output pipes open
+        "worker = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'],\n"
+        "                          start_new_session=True)\n"
+        f"open({str(pid_file)!r}, 'w').write(str(worker.pid))\n"
+        "\n"
+        "def test_basic_hangs():\n"
+        "    time.sleep(600)\n",
+        timeout_seconds=3.0,
+    )
+    started = time.monotonic()
+    try:
+        result = run_task(task, PERFECT, "perfect")
+    finally:
+        try:
+            os.kill(int(pid_file.read_text()), 9)  # clean up the escaped worker
+        except (ProcessLookupError, ValueError):
+            pass
+    assert result.timed_out
+    assert time.monotonic() - started < 30.0
+
+
+def test_undecodable_output_does_not_abort_the_run(tmp_path):
+    task = make_custom_task(
+        tmp_path,
+        "import sys\n"
+        "sys.stdout.buffer.write(b'\\xff\\xfe not utf-8\\n')\n"
+        "sys.stdout.flush()\n"
+        "\n"
+        "def test_basic_ok():\n"
+        "    assert True\n",
+    )
+    result = run_task(task, PERFECT, "perfect")
+    assert result.setup_error is None
+    assert len(result.results) == 1
+    assert result.results[0].outcome == "passed"
+
+
 def test_missing_submission_run():
     result = missing_submission_run(TASK, "ghost")
     assert result.setup_error is not None

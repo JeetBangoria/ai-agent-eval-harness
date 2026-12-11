@@ -47,22 +47,46 @@ def _run_pytest(cmd: list[str], cwd: Path, budget: float) -> subprocess.Complete
     # The harness controls pytest's output format; user-level PYTEST_ADDOPTS
     # (e.g. an extra -q) would change it and silently break result parsing.
     env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
+    # Bytes, not text: a submission printing undecodable output must not
+    # abort the evaluation halfway through a tier batch.
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
         env=env,
         start_new_session=True,  # own process group so workers can be killed too
     )
     try:
-        stdout, stderr = proc.communicate(timeout=budget)
+        stdout_b, stderr_b = proc.communicate(timeout=budget)
     except subprocess.TimeoutExpired as exc:
         _kill_process_group(proc)
-        proc.communicate()
+        _reap(proc)
         return exc  # type: ignore[return-value]
-    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+    except BaseException:
+        # e.g. KeyboardInterrupt: pytest runs in its own session, so the
+        # terminal interrupt never reaches it — kill it before propagating
+        _kill_process_group(proc)
+        _reap(proc)
+        raise
+    return subprocess.CompletedProcess(
+        cmd,
+        proc.returncode,
+        stdout_b.decode(errors="replace"),
+        stderr_b.decode(errors="replace"),
+    )
+
+
+def _reap(proc: subprocess.Popen) -> None:
+    """Collect a killed pytest; never block on pipes leaked by workers."""
+    try:
+        proc.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        # a daemonized worker outside pytest's process group holds the pipe
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None:
+                stream.close()
+        proc.wait()
 
 
 def _kill_process_group(proc: subprocess.Popen) -> None:
