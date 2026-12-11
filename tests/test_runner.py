@@ -1,6 +1,7 @@
 """End-to-end runner tests using the toy fixture task."""
 
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -291,6 +292,20 @@ def test_undecodable_output_does_not_abort_the_run(tmp_path):
     assert result.setup_error is None
     assert len(result.results) == 1
     assert result.results[0].outcome == "passed"
+
+
+def test_pytest_output_decodes_with_the_locale_encoding(tmp_path, monkeypatch):
+    import locale as locale_mod
+
+    from agent_eval import runner
+
+    monkeypatch.setattr(locale_mod, "getpreferredencoding", lambda *a: "cp1252")
+    proc = runner._run_pytest(
+        [sys.executable, "-c", "import sys; sys.stdout.buffer.write('café'.encode('cp1252')); sys.stdout.flush()"],
+        cwd=tmp_path,
+        budget=10.0,
+    )
+    assert proc.stdout == "café"
 
 
 def test_missing_submission_run():
