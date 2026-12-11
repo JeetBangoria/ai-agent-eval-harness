@@ -52,6 +52,12 @@ E   ValueError: factor out of range:
 E   expected 0 < f <= 100
 """
 
+QUALIFIED_EXCEPTION_TRACE = """
+solution.py:15: in allow
+    raise InvalidInputError("empty user id")
+E   solution.InvalidInputError: empty user id
+"""
+
 
 @pytest.mark.parametrize(
     "text, mode, exc",
@@ -64,6 +70,7 @@ E   expected 0 < f <= 100
         (DEEP_ATTRIBUTE_ERROR, FailureMode.CRASH, "AttributeError"),
         (TYPE_ERROR_TRACE, FailureMode.CRASH, "TypeError"),
         (MULTILINE_MESSAGE_TRACE, FailureMode.CRASH, "ValueError"),
+        (QUALIFIED_EXCEPTION_TRACE, FailureMode.CRASH, "solution.InvalidInputError"),
         ("", FailureMode.WRONG_OUTPUT, None),
         ("assert 1 == 2", FailureMode.WRONG_OUTPUT, None),
     ],
