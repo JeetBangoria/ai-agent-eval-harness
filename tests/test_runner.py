@@ -204,6 +204,20 @@ def test_untiered_tests_surface_as_setup_error(tmp_path):
     assert "test_untiered_helper" in result.setup_error
 
 
+def test_pytest_addopts_environment_does_not_break_collection(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-q --tb=no")
+    task = make_custom_task(
+        tmp_path,
+        "import solution\n\n"
+        "def test_basic_scales():\n"
+        "    assert solution.scale([1, 2], 3) == [3, 6]\n",
+    )
+    result = run_task(task, PERFECT, "perfect")
+    assert result.setup_error is None
+    assert len(result.results) == 1
+    assert result.results[0].outcome == "passed"
+
+
 def test_missing_submission_run():
     result = missing_submission_run(TASK, "ghost")
     assert result.setup_error is not None
