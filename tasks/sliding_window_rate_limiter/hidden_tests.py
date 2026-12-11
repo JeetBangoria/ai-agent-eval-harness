@@ -126,12 +126,18 @@ def test_edge_non_string_user_id_rejected():
 # ---------- stress ----------
 
 def test_stress_single_user_high_volume():
-    # generous limit: most requests succeed, so any implementation that never
-    # expires old events accumulates a large history to scan
+    # the cap binds within seconds, so an implementation that never expires
+    # old events both answers wrongly and accumulates a large history to scan
     limiter = make(limit=10_000, window=60.0)
-    decisions = [limiter.allow("u", i * 0.001) for i in range(300_000)]
-    assert decisions[0] is True
-    assert sum(decisions) > 30_000
+    accepted = deque()
+    for i in range(300_000):
+        now = i * 0.001
+        while accepted and accepted[0] <= now - 60.0:
+            accepted.popleft()
+        expected = len(accepted) < 10_000
+        assert limiter.allow("u", now) is expected
+        if expected:
+            accepted.append(now)
 
 
 def test_stress_many_users():

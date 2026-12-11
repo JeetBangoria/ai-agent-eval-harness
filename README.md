@@ -34,7 +34,7 @@ botches boundary semantics, and a brittle one — produces:
 | Candidate      | Overall score | Tests passed | Dominant failure mode |
 |----------------|---------------|--------------|-----------------------|
 | solid_agent    | 100.0         | 69/69        | —                     |
-| edgecase_agent | 81.4          | 47/69        | wrong_output          |
+| edgecase_agent | 75.8          | 44/69        | wrong_output          |
 | brittle_agent  | 63.9          | 44/51        | timeout               |
 ```
 

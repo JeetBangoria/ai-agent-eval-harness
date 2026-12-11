@@ -1,13 +1,13 @@
 # Evaluation report
 
-Generated 2026-12-11T22:13:37+00:00 · 3 candidate(s) × 4 task(s)
+Generated 2026-12-11T22:27:36+00:00 · 3 candidate(s) × 4 task(s)
 
 ## Leaderboard
 
 | Candidate | Overall score | Tests passed | Dominant failure mode |
 |---|---|---|---|
 | solid_agent | 100.0 | 69/69 | — |
-| edgecase_agent | 81.4 | 47/69 | wrong_output |
+| edgecase_agent | 75.8 | 44/69 | wrong_output |
 | brittle_agent | 63.9 | 44/51 | timeout |
 
 ## Score matrix
@@ -15,7 +15,7 @@ Generated 2026-12-11T22:13:37+00:00 · 3 candidate(s) × 4 task(s)
 | Candidate | log_aggregator | lru_cache | merge_intervals | sliding_window_rate_limiter |
 |---|---|---|---|---|
 | solid_agent | 100.0 | 100.0 | 100.0 | 100.0 |
-| edgecase_agent | 93.0 | 88.3 | 84.1 | 60.4 |
+| edgecase_agent | 93.0 | 73.3 | 84.1 | 52.9 |
 | brittle_agent | 85.5 | 85.0 | 0.0 | 85.0 |
 
 ## Failure-mode analysis
@@ -31,7 +31,7 @@ No failures — clean sweep.
 
 ## Candidate: edgecase_agent
 
-### wrong_output — 22 test(s) on 4 task(s): `log_aggregator`, `lru_cache`, `merge_intervals`, `sliding_window_rate_limiter`
+### wrong_output — 25 test(s) on 4 task(s): `log_aggregator`, `lru_cache`, `merge_intervals`, `sliding_window_rate_limiter`
 
 `log_aggregator` · `hidden_tests.py::test_edge_p95_nearest_rank_exact_boundary`
 
@@ -52,9 +52,9 @@ No failures — clean sweep.
 > hidden_tests.py:62: AssertionError
 
 - `log_aggregator` — **93.0** (basic 5/5, edge 8/10, stress 2/2)
-- `lru_cache` — **88.3** (basic 4/4, edge 6/9, stress 2/2)
+- `lru_cache` — **73.3** (basic 4/4, edge 6/9, stress 0/2)
 - `merge_intervals` — **84.1** (basic 5/5, edge 6/11, stress 2/2)
-- `sliding_window_rate_limiter` — **60.4** (basic 5/5, edge 1/12, stress 1/2)
+- `sliding_window_rate_limiter` — **52.9** (basic 5/5, edge 1/12, stress 0/2)
 
 ## Candidate: brittle_agent
 

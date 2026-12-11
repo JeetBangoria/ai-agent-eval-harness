@@ -1,4 +1,5 @@
 import random
+from collections import OrderedDict
 
 import pytest
 
@@ -122,18 +123,35 @@ def test_edge_eviction_chain_over_many_ops():
 
 def test_stress_mixed_operations():
     cache = make(5_000)
+    oracle = OrderedDict()
     rng = random.Random(7)
     for _ in range(300_000):
         key = rng.randrange(20_000)
         if rng.random() < 0.5:
             cache.put(key, key)
+            oracle[key] = key
+            oracle.move_to_end(key)
+            if len(oracle) > 5_000:
+                oracle.popitem(last=False)
         else:
-            cache.get(key)
-    assert len(cache) <= 5_000
+            expected = oracle.get(key)
+            assert cache.get(key) == expected
+            if expected is not None:
+                oracle.move_to_end(key)
+    assert len(cache) == len(oracle)
 
 
 def test_stress_scan_heavy_workload():
     cache = make(2_000)
+    oracle = OrderedDict()
     for i in range(50_000):
-        cache.put(i % 3_000, i)
-        cache.get((i * 7) % 3_000)
+        put_key, get_key = i % 3_000, (i * 7) % 3_000
+        cache.put(put_key, i)
+        oracle[put_key] = i
+        oracle.move_to_end(put_key)
+        if len(oracle) > 2_000:
+            oracle.popitem(last=False)
+        expected = oracle.get(get_key)
+        assert cache.get(get_key) == expected
+        if expected is not None:
+            oracle.move_to_end(get_key)
