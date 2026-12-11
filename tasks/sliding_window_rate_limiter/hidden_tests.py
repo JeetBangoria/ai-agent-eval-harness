@@ -1,3 +1,5 @@
+from collections import deque
+
 import pytest
 
 import solution
@@ -134,6 +136,15 @@ def test_stress_single_user_high_volume():
 
 def test_stress_many_users():
     limiter = make(limit=5, window=10.0)
+    accepted = {f"user-{u}": deque() for u in range(100)}
     for tick in range(2_000):
+        now = float(tick)
         for user in range(100):
-            assert isinstance(limiter.allow(f"user-{user}", float(tick)), bool)
+            uid = f"user-{user}"
+            live = accepted[uid]
+            while live and live[0] <= now - 10.0:
+                live.popleft()
+            expected = len(live) < 5
+            assert limiter.allow(uid, now) is expected
+            if expected:
+                live.append(now)
