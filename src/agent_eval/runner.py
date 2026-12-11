@@ -1,0 +1,211 @@
+"""Run a candidate submission against a task's hidden tests.
+
+Isolation model: each tier (basic/edge/stress) is executed as a separate
+``pytest`` subprocess in a fresh temporary directory containing only the
+submission (renamed to ``solution.py``) and the hidden tests. Each tier gets
+its own wall-clock budget, so a pathologically slow stress-tier submission
+cannot eat the budget of the other tiers — and a timeout only zeroes the tier
+it happened in.
+
+This is process isolation, not a security sandbox: submissions run with the
+harness's own user permissions. Untrusted code belongs in a container; see the
+README's limitations section.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from .classify import classify_failure
+from .models import FailureMode, Task, TaskRun, TestOutcome, Tier
+
+SOLUTION_MODULE = "solution.py"
+_COLLECT_BUDGET_SECONDS = 20.0
+
+
+class RunnerError(RuntimeError):
+    """The harness itself failed to execute pytest (not the candidate's fault)."""
+
+
+def _pytest_cmd(tests_copy: Path, extra: list[str]) -> list[str]:
+    return [sys.executable, "-m", "pytest", str(tests_copy), *extra]
+
+
+def _run_pytest(cmd: list[str], cwd: Path, budget: float) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(
+            cmd,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=budget,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return exc  # type: ignore[return-value]
+
+
+def _parse_junit(xml_path: Path) -> list[TestOutcome]:
+    tree = ET.parse(xml_path)
+    results: list[TestOutcome] = []
+    for case in tree.getroot().iter("testcase"):
+        name = case.get("name", "")
+        classname = case.get("classname", "")
+        module = classname.split(".")[0] if classname else "hidden_tests"
+        node_id = f"{module}.py::{name}"
+        duration = float(case.get("time", 0.0))
+        tier = Tier.from_test_name(name.split("[")[0])
+        if tier is None:
+            raise RunnerError(
+                f"test {name!r} does not follow the tier naming convention "
+                "(test_basic_* / test_edge_* / test_stress_*)"
+            )
+        failure = case.find("failure")
+        error = case.find("error")
+        if failure is None and error is None:
+            outcome = "passed"
+            message = ""
+            mode, exc_type = None, None
+        else:
+            element = failure if failure is not None else error
+            outcome = "failed" if failure is not None else "error"
+            message = (element.text or "") or (element.get("message") or "")
+            mode, exc_type = classify_failure(message)
+        results.append(
+            TestOutcome(
+                node_id=node_id,
+                tier=tier,
+                outcome=outcome,
+                duration=duration,
+                message=message,
+                failure_mode=mode,
+                exception_type=exc_type,
+            )
+        )
+    return results
+
+
+def _collect_node_ids(tests_copy: Path, cwd: Path) -> list[str]:
+    """List test node ids; raises RunnerError on collection/import failure."""
+    proc = _run_pytest(
+        _pytest_cmd(tests_copy, ["--collect-only", "-q", "-p", "no:cacheprovider"]),
+        cwd=cwd,
+        budget=_COLLECT_BUDGET_SECONDS,
+    )
+    if isinstance(proc, subprocess.TimeoutExpired):
+        raise RunnerError("test collection timed out (module-level code hangs?)")
+    output = proc.stdout + proc.stderr
+    if proc.returncode != 0:
+        raise RunnerError(output.strip() or f"pytest collection exited {proc.returncode}")
+    return [
+        line.strip()
+        for line in proc.stdout.splitlines()
+        if "::" in line and not line.startswith(("=", "warnings"))
+    ]
+
+
+def run_task(
+    task: Task,
+    candidate_file: Path,
+    candidate: str,
+    timeout_scale: float = 1.0,
+) -> TaskRun:
+    """Run one candidate file against one task's hidden tests."""
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="agent_eval_") as sandbox:
+        sandbox_path = Path(sandbox)
+        solution_copy = sandbox_path / SOLUTION_MODULE
+        tests_copy = sandbox_path / task.tests_path.name
+        shutil.copy(candidate_file, solution_copy)
+        shutil.copy(task.tests_path, tests_copy)
+
+        try:
+            node_ids = _collect_node_ids(tests_copy, sandbox_path)
+        except RunnerError as exc:
+            return TaskRun(
+                task=task,
+                candidate=candidate,
+                results=[],
+                wall_time=time.monotonic() - started,
+                setup_error=str(exc),
+            )
+        tier_of = {
+            node: Tier.from_test_name(node.split("::")[1].split("[")[0])
+            for node in node_ids
+        }
+
+        results: list[TestOutcome] = []
+        timed_out = False
+        seen: set[str] = set()
+        budget = task.timeout_seconds * timeout_scale
+        for tier in Tier:
+            if not any(t is tier for t in tier_of.values()):
+                continue
+            xml_path = sandbox_path / f"results_{tier.value}.xml"
+            proc = _run_pytest(
+                _pytest_cmd(
+                    tests_copy,
+                    [
+                        "-k",
+                        f"test_{tier.value}_",
+                        f"--junitxml={xml_path}",
+                        "-p",
+                        "no:cacheprovider",
+                        "-q",
+                    ],
+                ),
+                cwd=sandbox_path,
+                budget=budget,
+            )
+            if isinstance(proc, subprocess.TimeoutExpired):
+                timed_out = True
+                continue  # partial junit output is not written; tier scored below
+            for result in _parse_junit(xml_path):
+                results.append(result)
+                seen.add(result.node_id)
+
+        # Tests with no recorded outcome never finished: count them as timeouts
+        # when the tier was killed, otherwise as crashes (defensive; pytest
+        # normally reports every executed test).
+        for node in node_ids:
+            if node in seen:
+                continue
+            tier = tier_of[node]
+            assert tier is not None
+            mode = FailureMode.TIMEOUT if timed_out else FailureMode.CRASH
+            results.append(
+                TestOutcome(
+                    node_id=node,
+                    tier=tier,
+                    outcome="failed",
+                    duration=0.0,
+                    message="tier exceeded its wall-clock budget"
+                    if mode is FailureMode.TIMEOUT
+                    else "test outcome missing from pytest report",
+                    failure_mode=mode,
+                )
+            )
+
+        return TaskRun(
+            task=task,
+            candidate=candidate,
+            results=results,
+            wall_time=time.monotonic() - started,
+            timed_out=timed_out,
+        )
+
+
+def missing_submission_run(task: Task, candidate: str) -> TaskRun:
+    """A candidate that did not submit a file for a task scores zero."""
+    return TaskRun(
+        task=task,
+        candidate=candidate,
+        results=[],
+        wall_time=0.0,
+        setup_error=f"no submission file {task.id}.py",
+    )
