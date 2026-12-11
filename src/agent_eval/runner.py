@@ -14,6 +14,7 @@ README's limitations section.
 
 from __future__ import annotations
 
+import locale
 import os
 import shutil
 import subprocess
@@ -69,11 +70,14 @@ def _run_pytest(cmd: list[str], cwd: Path, budget: float) -> subprocess.Complete
         _kill_process_group(proc)
         _reap(proc)
         raise
+    # pytest encodes its output with its own stdout encoding — the locale
+    # default unless PYTHONIOENCODING overrides it (inherited either way)
+    encoding = os.environ.get("PYTHONIOENCODING", "").split(":", 1)[0] or locale.getpreferredencoding(False)
     return subprocess.CompletedProcess(
         cmd,
         proc.returncode,
-        stdout_b.decode(errors="replace"),
-        stderr_b.decode(errors="replace"),
+        stdout_b.decode(encoding, errors="replace"),
+        stderr_b.decode(encoding, errors="replace"),
     )
 
 
