@@ -38,8 +38,8 @@ def _test_name(node_id: str) -> str:
     return node_id.split("::")[-1].split("[")[0]
 
 
-def _pytest_cmd(tests_copy: Path, extra: list[str]) -> list[str]:
-    return [sys.executable, "-m", "pytest", str(tests_copy), *extra]
+def _pytest_cmd(*args: object) -> list[str]:
+    return [sys.executable, "-m", "pytest", *(str(a) for a in args)]
 
 
 def _run_pytest(cmd: list[str], cwd: Path, budget: float) -> subprocess.CompletedProcess:
@@ -98,7 +98,7 @@ def _parse_junit(xml_path: Path) -> list[TestOutcome]:
 def _collect_node_ids(tests_copy: Path, cwd: Path) -> list[str]:
     """List test node ids; raises RunnerError on collection/import failure."""
     proc = _run_pytest(
-        _pytest_cmd(tests_copy, ["--collect-only", "-q", "-p", "no:cacheprovider"]),
+        _pytest_cmd(tests_copy, "--collect-only", "-q", "-p", "no:cacheprovider"),
         cwd=cwd,
         budget=_COLLECT_BUDGET_SECONDS,
     )
@@ -146,20 +146,17 @@ def run_task(
         seen: set[str] = set()
         budget = task.timeout_seconds * timeout_scale
         for tier in Tier:
-            if not any(t is tier for t in tier_of.values()):
+            tier_nodes = [node for node in node_ids if tier_of[node] is tier]
+            if not tier_nodes:
                 continue
             xml_path = sandbox_path / f"results_{tier.value}.xml"
             proc = _run_pytest(
                 _pytest_cmd(
-                    tests_copy,
-                    [
-                        "-k",
-                        f"test_{tier.value}_",
-                        f"--junitxml={xml_path}",
-                        "-p",
-                        "no:cacheprovider",
-                        "-q",
-                    ],
+                    *tier_nodes,
+                    f"--junitxml={xml_path}",
+                    "-p",
+                    "no:cacheprovider",
+                    "-q",
                 ),
                 cwd=sandbox_path,
                 budget=budget,
