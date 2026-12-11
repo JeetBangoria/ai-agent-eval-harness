@@ -50,6 +50,18 @@ def test_validate_catches_failure_masked_by_score_rounding(workspace, monkeypatc
     assert main(["validate", "--tasks-dir", str(workspace / "tasks")]) == 1
 
 
+def test_validate_fails_when_tested_tiers_carry_no_weight(workspace):
+    tests = workspace / "tasks" / "toy_scale" / "hidden_tests.py"
+    tests.write_text(
+        "import solution\n\n"
+        "def test_edge_empty_input():\n"
+        "    assert solution.scale([], 5) == []\n"
+    )
+    meta = workspace / "tasks" / "toy_scale" / "task.yaml"
+    meta.write_text(meta.read_text().replace("  edge: 0.3\n", "").replace("  stress: 0.2\n", ""))
+    assert main(["validate", "--tasks-dir", str(workspace / "tasks")]) == 1
+
+
 def test_validate_reports_untiered_tests(workspace, capsys):
     tests = workspace / "tasks" / "toy_scale" / "hidden_tests.py"
     tests.write_text(tests.read_text() + "\n\ndef test_helper_untiered():\n    assert True\n")
