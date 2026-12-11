@@ -111,7 +111,9 @@ def _collect_node_ids(tests_copy: Path, cwd: Path) -> list[str]:
         raise RunnerError("test collection timed out (module-level code hangs?)")
     output = proc.stdout + proc.stderr
     if proc.returncode != 0:
-        raise RunnerError(output.strip() or f"pytest collection exited {proc.returncode}")
+        lines = output.strip().splitlines()
+        summary = lines[0] if lines else f"pytest collection exited {proc.returncode}"
+        raise RunnerError(f"hidden tests do not collect: {summary}\n{output.strip()}")
     return [
         line.strip()
         for line in proc.stdout.splitlines()
@@ -145,6 +147,16 @@ def run_task(
                 setup_error=str(exc),
             )
         tier_of = {node: Tier.from_test_name(_test_name(node)) for node in node_ids}
+        untiered = [node for node, tier in tier_of.items() if tier is None]
+        if untiered:
+            return TaskRun(
+                task=task,
+                candidate=candidate,
+                results=[],
+                wall_time=time.monotonic() - started,
+                setup_error="tests outside the tier naming convention "
+                "(test_basic_* / test_edge_* / test_stress_*): " + ", ".join(untiered),
+            )
 
         results: list[TestOutcome] = []
         timed_out = False
@@ -187,7 +199,7 @@ def run_task(
             if node in seen:
                 continue
             tier = tier_of[node]
-            assert tier is not None
+            assert tier is not None  # guaranteed by the untiered check above
             mode = FailureMode.TIMEOUT if timed_out else FailureMode.CRASH
             results.append(
                 TestOutcome(

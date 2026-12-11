@@ -172,6 +172,21 @@ def test_pytest_dying_mid_tier_yields_crashes_not_abort(tmp_path):
     assert all(r.failure_mode is FailureMode.CRASH for r in result.results)
 
 
+def test_untiered_tests_surface_as_setup_error(tmp_path):
+    task = make_custom_task(
+        tmp_path,
+        "import solution\n\n"
+        "def test_basic_scales():\n"
+        "    assert solution.scale([1], 2) == [2]\n\n"
+        "def test_untiered_helper():\n"
+        "    assert True\n",
+    )
+    result = run_task(task, PERFECT, "perfect")
+    assert result.setup_error is not None
+    assert "tier naming convention" in result.setup_error
+    assert "test_untiered_helper" in result.setup_error
+
+
 def test_missing_submission_run():
     result = missing_submission_run(TASK, "ghost")
     assert result.setup_error is not None
